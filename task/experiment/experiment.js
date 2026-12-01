@@ -966,9 +966,15 @@ function runThrow(ctx, opts){
     ctx.fillText('GHOST (debug) — not shown to participants', 18, 30);
     ctx.fillText('real (ghost):  ' + realD.toFixed(2), 18, 50);
     ctx.fillText('shown (' + (opts.ghostLabel||'?') + '):     ' + shownD.toFixed(2), 18, 68);
-    if(!opts.rollToTarget){                     // unmanipulated: ground truth
+    // Test the TRIAL TYPE, not the roll path. rollToTarget is also false on
+    // coerced trials in the original-roll variant, which made this claim
+    // "unmanipulated" on every S and F throw in ?v=zones.
+    if(opts.ghostLabel === 'U'){
       ctx.fillStyle = '#9fe08f';
       ctx.fillText('UNMANIPULATED — ghost should overlap', 18, 88);
+    } else if(!opts.rollToTarget){
+      ctx.fillStyle = '#ffd9a0';
+      ctx.fillText('coerced, original roll — ghost will NOT overlap', 18, 88);
     }
     ctx.restore();
 
