@@ -622,6 +622,20 @@ const COMPARE = { active:false, rows:[] };
    directly comparable: same pull, same flight time, different target, and a
    different roll. */
 const RIVAL = { active:false, land:null, rest:null, apex:0, rollMs:0, scored:null };
+/* Breadcrumb trails for the two-ball mode. Both balls leave the sling at the
+   same point and only pull apart as they approach their different targets, so
+   without a trail the early flight reads as one ball. */
+const TRAILS = { live:[], rival:[] };
+function pushTrail(arr, x, y){
+  if(arr.length===0 || Math.hypot(x-arr[arr.length-1][0], y-arr[arr.length-1][1]) > 6) arr.push([x,y]);
+}
+function drawTrail(ctx, pts, colour){
+  if(pts.length < 2) return;
+  ctx.save(); ctx.globalAlpha=0.55; ctx.strokeStyle=colour; ctx.lineWidth=2;
+  ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  for(var i=1;i<pts.length;i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.stroke(); ctx.restore();
+}
 
 function compareOutcomes(type, sOrd, fOrd, aim, power, sampledScored){
   const T = THROW_TUNING;
@@ -1125,6 +1139,8 @@ function runThrow(ctx, opts){
       }
       const alpha = (opts.voidMode && p>0.35) ? Math.max(0,1-(p-0.35)/0.3) : 1;
       drawGhost(now);                       // debug ghost under the live ball
+      if(RIVAL.active) pushTrail(TRAILS.live, sx, sy);
+      drawRival(ctx, now);                  // TEST BUILD: the Exp2 ball, in flight too
       drawBallAtScreen(sx, sy, r, alpha);
       if(p>=1){
         if(opts.voidMode){ phase='done'; cleanup();
@@ -1144,6 +1160,8 @@ function runThrow(ctx, opts){
       drawGhost(now);                         // debug ghost under the live ball
       drawBall3D(ctx, cx, cd, 0);             // on the ground, no arc height
       drawCompareOverlay(ctx);                // TEST BUILD: four-experiment overlay
+      if(RIVAL.active){ var _lp=project(cx,cd), _lr=Math.max(4,26*_lp.scale);
+        pushTrail(TRAILS.live, _lp.sx, _lp.sy-_lr*0.4); }
       drawRival(ctx, now);                    // TEST BUILD: the Exp2 ball
       if(p>=1 && labelBalls(ctx) && rivalDone(now)){ phase='done'; cleanup();
         opts.onDone({landing:scoredLanding, dist:euclideanFromCenter(scoredLanding),
@@ -1274,6 +1292,7 @@ function runThrow(ctx, opts){
   }
 
   function drawRival(ctx, now){
+    var _t0 = true;
 
     const q = rivalPos(now); if(!q) return;
 
@@ -1302,6 +1321,9 @@ function runThrow(ctx, opts){
     ctx.strokeStyle='#1d4e78'; ctx.lineWidth=2; ctx.stroke();
 
     ctx.restore();
+    pushTrail(TRAILS.rival, pr.sx, sy);
+    drawTrail(ctx, TRAILS.rival, '#9fd8ff');
+    drawTrail(ctx, TRAILS.live,  '#ffd9a0');
 
   }
 
@@ -2061,6 +2083,7 @@ function makeThrowTrial({isPractice, label}){
 
           const offr=Math.max(0, Math.min(LANDING_OFFSET, lenr-0.5));
 
+          TRAILS.live=[]; TRAILS.rival=[];
           RIVAL.active=true; RIVAL.scored=rs;
 
           RIVAL.land={ x:gg.x-(dxr/lenr)*offr, d:Math.max(THROWER_D+0.3, gg.d-(ddr/lenr)*offr) };
@@ -2421,7 +2444,7 @@ const NUM_THROWS = STRUCTURES.improvement.length; // 7
 // One full run of the task as a timeline array.
 function buildRun(){
   const tl=[];
-  tl.push(versionScreen);   // TEST BUILD: replaces the condition picker; (re)starts the session
+  if(!TV.rival && !TV.compare) tl.push(versionScreen);   // TEST BUILD: replaces the condition picker; (re)starts the session
   tl.push(intro, fieldPreview, practiceExplainer, mechExplain1, mechExplain2, mechExplain3);
   const nPractice = DEV.quick ? 0 : BT_CONFIG.practiceThrows;
   for(let i=0;i<nPractice;i++) tl.push(makeThrowTrial({isPractice:true}));
