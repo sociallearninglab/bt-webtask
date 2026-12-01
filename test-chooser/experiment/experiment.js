@@ -162,23 +162,23 @@ const DEFAULT_VARIANT = 'baseline';
    Nothing is uploaded: TESTING is forced on. Data is downloaded from the end
    screen. `?ghost=1` and `?quick=1` still work if typed, for inspecting a run. */
 const TEST_PRESETS = {
-  exp1: { label:'Exp1 - Original', blurb:'Target drawn at random from the zones, but the ball never lands on it: it touches down somewhere near, then rolls further out and stops about 1.5 from the centre on every success.',
+  exp1: { label:'Exp1 - Original', blurb:'Random target chosen from the zones. The important part: the ball rolls past it, so every success stops about the same distance out.',
           targets:'sampled',   roll:'original', ball:'old',    udist:'touchdown',
           conds:['improvement','stochastic'] },
-  exp2: { label:'Exp2 - Pilot', blurb:'Target distances are fixed. The ball touches down short of the target and rolls onto it, stopping exactly there, so the successes visibly tighten.',
+  exp2: { label:'Exp2 - Pilot', blurb:'Fixed target distances, and the ball rolls onto the target and stops there, so the successes visibly tighten.',
           targets:'fixed-mid', roll:'vr',       ball:'old',    udist:'rest',
           conds:['improvement','stochastic','unmanipulated'] },
   exp3: { label:'Exp3 - Disimprovement', blurb:'Same landing and roll as Exp2, plus a disimprovement condition and failures pushed further out (5.5 / 5.0 / 4.5 instead of 4.0 / 3.5 / 3.0).',
           targets:'fixed-far', roll:'vr',       ball:'old',    udist:'rest',
           conds:['improvement','disimprovement','stochastic','unmanipulated'] },
-  exp4: { label:'Exp4 - Zones (current)', blurb:'Exp1 again - random target, ball lands near it and rolls past - rebuilt inside the current engine. Stochastic only.',
+  exp4: { label:'Exp4 - Zones (current)', blurb:'Exp1 again - random target, rolls past it - rebuilt inside the current engine. Stochastic only.',
           targets:'sampled',   roll:'original', ball:'shaded', udist:'rest',
           conds:['stochastic'] },
   /* 5th option: not a past build. Runs one throw and overlays where that SAME
      pull would have ended up under each experiment, so the mechanics can be
      compared directly instead of from memory. Runs stochastic, the only
      condition all four builds share. */
-  exp1v2:  { label:'Exp1 vs Exp2 - two balls', blurb:'One pull, two balls: one rolling past its target, one rolling onto it.',
+  exp1v2:  { label:'Exp1 vs Exp2 - two balls', blurb:'One pull, two balls. Exp1 picks a random target and rolls past it; Exp2 uses fixed distances and rolls onto it.',
           targets:'sampled',   roll:'original', ball:'shaded', udist:'rest', rival:true,
           conds:['stochastic'] },
   compare: { label:'Compare all four - overlay', blurb:"One throw, every experiment's outcome drawn on the field at once.",
