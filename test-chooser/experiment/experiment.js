@@ -140,136 +140,92 @@ const VARIANTS = {
 };
 const DEFAULT_VARIANT = 'baseline';
 
-/* ===================== TEST BUILD: VERSION CHOOSER =====================
+/* ===================== TEST BUILD: EXPERIMENT CHOOSER =====================
    TESTING ONLY - never give this file's link to participants.
 
-   Opening the page with no `tv=` parameter shows a setup screen. Pick a preset
-   (Exp1-Exp4) or set each switch by hand, then Start. The page reloads with the
-   choices in the URL, and every switch below is read from there, so a run's
-   settings are fixed before any engine constant is computed. Reloading the same
-   URL replays the same version.
+   With no `exp=` the page shows four buttons: Exp1, Exp2, Exp3, Exp4. Pick one
+   and it runs that experiment EXACTLY as it ran at the time, including how that
+   experiment assigned its condition. There is deliberately nothing else to set:
+   the point is to reproduce a past build faithfully, and letting someone
+   hand-pick the condition or mix the mechanics would defeat that.
 
-   Every mechanical/visual difference between the four builds is a switch:
-     targets  sampled   - random draw from the zones          (Exp1, Exp4 zones)
-              fixed-mid - fixed; failures 4.0/3.5/3.0          (Exp2)
-              fixed-far - fixed; failures 5.5/5.0/4.5          (Exp3)
-     roll     original  - displaced landing, then rolls past   (Exp1, Exp4 zones)
-              vr        - lands 3.0 short, rolls onto target   (Exp2, Exp3)
-     ball     old       - flat red + white seam in flight      (Exp1-3)
-              shaded    - one shaded ball throughout           (Exp4)
-     udist    touchdown - U/warmup .txt distance at touchdown  (Exp1)
-              rest      - ... at the resting position          (Exp2-4)
-     tcond    improvement | disimprovement | stochastic | unmanipulated
-     v        target arm (baseline, small-target, ...; Exp1 = baseline)
-     ghost=1  debug ghost ball;  quick=1  skip practice + read gates
+   Condition assignment matches what each live build did:
+     Exp1  random of improvement / stochastic
+     Exp2  random of improvement / stochastic / unmanipulated
+     Exp3  random of improvement / disimprovement / stochastic / unmanipulated
+     Exp4  stochastic, pinned in code
+   The live builds drew from DataPipe's rotating counter; with no DataPipe here,
+   a random draw from that experiment's own condition set is the faithful
+   stand-in. Which condition came up is recorded in the data and shown on the
+   end screen - not before the run, so the experience matches a participant's.
 
-   Nothing is uploaded: TESTING is forced on (no DataPipe, no fullscreen lock).
-   Data can be viewed or downloaded from the end screen. */
+   Nothing is uploaded: TESTING is forced on. Data is downloaded from the end
+   screen. `?ghost=1` and `?quick=1` still work if typed, for inspecting a run. */
 const TEST_PRESETS = {
-  exp1: { label:'Exp1 - Original (c33948a)',       targets:'sampled',   roll:'original', ball:'old',    udist:'touchdown', v:'baseline', tcond:'improvement',
+  exp1: { label:'Exp1 - Original (27 Aug 2026)', blurb:'Sampled zones; displaced landing that rolls past the target. 84 participants.',
+          targets:'sampled',   roll:'original', ball:'old',    udist:'touchdown',
           conds:['improvement','stochastic'] },
-  exp2: { label:'Exp2 - Pilot (9b009be)',          targets:'fixed-mid', roll:'vr',       ball:'old',    udist:'rest',      v:'baseline', tcond:'improvement',
+  exp2: { label:'Exp2 - Pilot (30 Oct 2026)', blurb:'Fixed targets, failures 4.0/3.5/3.0, ball rests on the target. 5 participants.',
+          targets:'fixed-mid', roll:'vr',       ball:'old',    udist:'rest',
           conds:['improvement','stochastic','unmanipulated'] },
-  exp3: { label:'Exp3 - Disimprovement (05cf3b5)', targets:'fixed-far', roll:'vr',       ball:'old',    udist:'rest',      v:'baseline', tcond:'disimprovement',
+  exp3: { label:'Exp3 - Disimprovement (10-17 Nov 2026)', blurb:'Adds disimprovement; failures pushed out to 5.5/5.0/4.5.',
+          targets:'fixed-far', roll:'vr',       ball:'old',    udist:'rest',
           conds:['improvement','disimprovement','stochastic','unmanipulated'] },
-  exp4: { label:'Exp4 - Zones (e899b3a)',          targets:'sampled',   roll:'original', ball:'shaded', udist:'rest',      v:'baseline', tcond:'stochastic',
+  exp4: { label:'Exp4 - Zones (current)', blurb:'Exp1 mechanics restored inside the current engine; stochastic only.',
+          targets:'sampled',   roll:'original', ball:'shaded', udist:'rest',
+          conds:['stochastic'] },
+  /* 5th option: not a past build. Runs one throw and overlays where that SAME
+     pull would have ended up under each experiment, so the mechanics can be
+     compared directly instead of from memory. Runs stochastic, the only
+     condition all four builds share. */
+  compare: { label:'Compare all four (overlay)', blurb:'One throw, four outcomes drawn at once. Not a past build - a comparison tool.',
+          targets:'sampled',   roll:'original', ball:'shaded', udist:'rest', compare:true,
           conds:['stochastic'] }
-};
-const TEST_OPTIONS = {
-  targets: [['sampled','Random sample from zones'],['fixed-mid','Fixed - failures 4.0 / 3.5 / 3.0'],['fixed-far','Fixed - failures 5.5 / 5.0 / 4.5']],
-  roll:    [['original','Original - displaced landing, rolls past'],['vr','VR - lands 3.0 short, rolls onto target']],
-  ball:    [['old','Old - flat red with seam in flight'],['shaded','Shaded - same look throughout']],
-  udist:   [['touchdown','At touchdown'],['rest','At resting position']],
-  tcond:   [['improvement','Improvement (FFFSSSS)'],['disimprovement','Disimprovement (SSSSFFF)'],['stochastic','Stochastic (SSFFSFS)'],['unmanipulated','Unmanipulated (UUUUUUU)']],
-  v:       [['baseline','baseline - static dashed 1.2 ring'],['large-target','large-target - solid 1.2 ring'],['small-target','small-target - solid 0.24 ring'],['no-wobble','no-wobble'],['moving-linear','moving-linear'],['moving-circular','moving-circular']]
 };
 const TV = (function(){
   const q = new URLSearchParams(window.location.search);
-  if(q.get('tv') !== '1'){
+  const exp = q.get('exp');
+  if(!exp || !Object.prototype.hasOwnProperty.call(TEST_PRESETS, exp)){
     const render = function(){
-      const sel = (k, lbl, note) => '<label style="display:block;margin:0 0 14px;"><b>'+lbl+'</b>'+
-        (note?'<span style="color:#6b7f66;font-size:13px;"> - '+note+'</span>':'')+
-        '<select id="tv-'+k+'" style="display:block;width:100%;margin-top:4px;padding:7px;font-size:15px;">'+
-        TEST_OPTIONS[k].map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('')+'</select></label>';
       document.body.innerHTML =
-        '<div style="max-width:640px;margin:40px auto;padding:28px;border:2px solid #12240f;border-radius:10px;'+
-        'font:15px/1.5 system-ui,sans-serif;color:#12240f;background:#fff;">'+
-        '<h2 style="margin:0 0 4px;">Test build - choose a version</h2>'+
-        '<p style="margin:0 0 16px;color:#6b7f66;">Testing only. Nothing is uploaded.</p>'+
-        '<p style="margin:0 0 6px;"><b>Preset</b></p><div id="tv-presets" style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;">'+
-        Object.keys(TEST_PRESETS).map(k=>'<button data-p="'+k+'" style="padding:8px 12px;border:1px solid #12240f;'+
-          'border-radius:6px;background:#fff;cursor:pointer;font-size:14px;">'+TEST_PRESETS[k].label+'</button>').join('')+
-        '</div>'+
-        sel('targets','Target selection')+
-        sel('roll','Landing and roll')+
-        sel('ball','Ball appearance')+
-        sel('udist','Unmanipulated distance in .txt export')+
-        sel('tcond','Condition (7 throws)')+
-        '<p id="tv-condnote" style="margin:-8px 0 14px;font-size:13px;color:#c0392b;"></p>'+
-        sel('v','Target arm','Exp1 only had baseline')+
-        '<label style="display:block;margin:0 0 6px;"><input type="checkbox" id="tv-ghost"> Ghost ball (shows the real, uncoerced throw)</label>'+
-        '<label style="display:block;margin:0 0 18px;"><input type="checkbox" id="tv-quick"> Quick mode (no practice throws, no read gates)</label>'+
-        '<p id="tv-match" style="margin:0 0 12px;font-size:14px;color:#4a5a46;"></p>'+
-        '<button id="tv-start" style="padding:12px 28px;font-size:16px;font-weight:600;border:0;border-radius:8px;'+
-        'background:#12240f;color:#fff;cursor:pointer;">Start</button></div>';
-      const keys = ['targets','roll','ball','udist','tcond','v'];
-      const get = k => document.getElementById('tv-'+k).value;
-      const refresh = function(){
-        const cur = {}; keys.forEach(k=>cur[k]=get(k));
-        const match = Object.keys(TEST_PRESETS).filter(p=>['targets','roll','ball','udist','v']
-          .every(k=>TEST_PRESETS[p][k]===cur[k]));
-        document.getElementById('tv-match').textContent = match.length
-          ? 'These settings match: '+match.map(p=>TEST_PRESETS[p].label).join(', ')
-          : 'Custom mix - this combination never ran as a single build.';
-        const notes = [];
-        match.forEach(p=>{ if(TEST_PRESETS[p].conds.indexOf(cur.tcond)<0)
-          notes.push(p.toUpperCase()+' never assigned '+cur.tcond+' to participants.'); });
-        if(cur.tcond==='disimprovement' && cur.targets==='sampled')
-          notes.push('With sampled targets the zones are NOT mirrored, so disimprovement is only the trial order reversed.');
-        document.getElementById('tv-condnote').textContent = notes.join(' ');
-      };
-      const apply = function(p){ keys.forEach(k=>{ document.getElementById('tv-'+k).value = TEST_PRESETS[p][k]; }); refresh(); };
-      document.querySelectorAll('#tv-presets button').forEach(b=>b.onclick=()=>apply(b.getAttribute('data-p')));
-      keys.forEach(k=>document.getElementById('tv-'+k).onchange=refresh);
-      // pre-fill from the URL if we came back here via "Change version"
-      const back = q.get('preset');
-      apply(TEST_PRESETS[back] ? back : 'exp1');
-      keys.forEach(k=>{ const v=q.get(k==='tcond'?'tcond':k); if(v && TEST_OPTIONS[k].some(o=>o[0]===v)) document.getElementById('tv-'+k).value=v; });
-      document.getElementById('tv-ghost').checked = q.get('ghost')==='1';
-      document.getElementById('tv-quick').checked = q.get('quick')==='1';
-      refresh();
-      document.getElementById('tv-start').onclick = function(){
-        const out = new URLSearchParams();
-        out.set('tv','1');
-        keys.forEach(k=>out.set(k, get(k)));
-        const cur = {}; keys.forEach(k=>cur[k]=get(k));
-        const match = Object.keys(TEST_PRESETS).find(p=>['targets','roll','ball','udist','v'].every(k=>TEST_PRESETS[p][k]===cur[k]));
-        out.set('preset', match || 'custom');
-        if(document.getElementById('tv-ghost').checked) out.set('ghost','1');
-        if(document.getElementById('tv-quick').checked) out.set('quick','1');
-        window.location.search = out.toString();
-      };
+        '<div style="max-width:640px;margin:48px auto;padding:30px;border:2px solid #12240f;'+
+        'border-radius:10px;font:15px/1.55 system-ui,sans-serif;color:#12240f;background:#fff;">'+
+        '<h2 style="margin:0 0 4px;">Test build - choose an experiment</h2>'+
+        '<p style="margin:0 0 20px;color:#6b7f66;">Runs that build exactly as it ran, '+
+        'condition assignment included. Testing only; nothing is uploaded.</p>'+
+        '<div id="tv-presets" style="display:flex;flex-direction:column;gap:10px;">'+
+        Object.keys(TEST_PRESETS).map(function(k){
+          var P = TEST_PRESETS[k];
+          return '<button data-p="'+k+'" style="text-align:left;padding:13px 16px;border:1px solid #12240f;'+
+            'border-radius:8px;background:#f4f8f2;cursor:pointer;font:inherit;">'+
+            '<b>'+P.label+'</b><br><span style="color:#6b7f66;font-size:13px;">'+P.blurb+'</span></button>';
+        }).join('')+'</div></div>';
+      var btns = document.querySelectorAll('#tv-presets button');
+      for(var i=0;i<btns.length;i++){
+        btns[i].onclick = (function(el){ return function(){
+          var out = new URLSearchParams(window.location.search);
+          out.set('exp', el.getAttribute('data-p'));
+          window.location.search = out.toString();
+        };})(btns[i]);
+      }
     };
     if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
     else render();
-    throw new Error('[test build] waiting for a version to be chosen');
+    throw new Error('[test build] waiting for an experiment to be chosen');
   }
-  const pick = (k, fallback) => { const v=q.get(k); return TEST_OPTIONS[k].some(o=>o[0]===v) ? v : fallback; };
-  return {
-    preset:  q.get('preset') || 'custom',
-    targets: pick('targets','sampled'),
-    roll:    pick('roll','original'),
-    ball:    pick('ball','old'),
-    udist:   pick('udist','rest'),
-    tcond:   pick('tcond','improvement')
-  };
+  const P = TEST_PRESETS[exp];
+  // drawn the way that experiment drew it
+  const drawn = P.conds[Math.floor(Math.random()*P.conds.length)];
+  return { preset:exp, label:P.label, targets:P.targets, roll:P.roll,
+           ball:P.ball, udist:P.udist, tcond:drawn, conds:P.conds,
+           compare: !!P.compare };
 })();
+
 function testSummary(){
-  const lab = (k) => TEST_OPTIONS[k].find(o=>o[0]===TV[k])[1];
   return [
-    ['Preset', TEST_PRESETS[TV.preset] ? TEST_PRESETS[TV.preset].label : 'Custom mix'],
-    ['Targets', lab('targets')], ['Landing / roll', lab('roll')], ['Ball', lab('ball')],
-    ['U distance (.txt)', lab('udist')], ['Condition', lab('tcond')], ['Arm', VARIANT_KEY]
+    ['Experiment', TV.label],
+    ['Targets', TV.targets], ['Landing / roll', TV.roll], ['Ball', TV.ball],
+    ['U distance (.txt)', TV.udist], ['Condition', TV.tcond], ['Arm', VARIANT_KEY]
   ];
 }
 
@@ -574,6 +530,80 @@ function ballGradient(ctx, x, y, r){
   g.addColorStop(0, '#ff5b52');
   g.addColorStop(1, '#c21f1a');
   return g;
+}
+
+/* Draws the four-experiment overlay: a labelled ring where each experiment's
+   ball would come to rest, plus a corner table of distances. Only in the
+   compare preset, and only once the throw has been resolved. */
+function drawCompareOverlay(ctx){
+  if(!TV.compare || !COMPARE.active || !COMPARE.rows.length) return;
+  COMPARE.rows.forEach(function(row){
+    var g = _l2g_clamped(row.rest), p = project(g.x, g.d);
+    var r = Math.max(5, 20*p.scale);
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.beginPath(); ctx.ellipse(p.sx, p.sy, r, r*0.45, 0, 0, 2*Math.PI);
+    ctx.strokeStyle = row.colour; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textAlign = 'center'; ctx.fillStyle = row.colour;
+    ctx.fillText(row.k, p.sx, p.sy - r*0.9 - 4);
+    ctx.restore();
+  });
+  ctx.save();
+  ctx.font = '600 13px ui-monospace, Menlo, Consolas, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(10, 10, 320, 26 + 20*COMPARE.rows.length);
+  ctx.fillStyle = '#eaf6ff';
+  ctx.fillText('same pull, four experiments', 18, 29);
+  COMPARE.rows.forEach(function(row, i){
+    ctx.fillStyle = row.colour;
+    var lbl = row.k; while(lbl.length < 13) lbl += ' ';
+    ctx.fillText(lbl + ' rests ' + Math.hypot(row.rest.x, row.rest.y).toFixed(2) +
+                 ' from centre', 18, 50 + 20*i);
+  });
+  ctx.restore();
+}
+
+/* ===================== COMPARE MODE =====================
+   Given one pull and one trial, work out where the ball ends up under each
+   experiment. The sampled draw is made ONCE and shared by Exp1 and Exp4 — they
+   use the same mechanics, so sharing the draw isolates the mechanism instead of
+   showing two unrelated random points. They therefore land on the same spot;
+   that is the finding, not a bug.
+
+   Exp2 and Exp3 rest exactly on their fixed target. Exp1/Exp4 rest at the
+   displaced landing plus the forward roll. */
+const COMPARE = { active:false, rows:[] };
+
+function compareOutcomes(type, sOrd, fOrd, aim, power, sampledScored){
+  const T = THROW_TUNING;
+  const fixedS = [1.05,0.75,0.45,0.15];
+  const pick = (arr,i) => arr[Math.min(i,arr.length)-1];
+  const fixedScored = (failList) => {
+    if(type==='S'){ const r=pick(fixedS,sOrd), a=Math.atan2(sampledScored.y, sampledScored.x);
+                    return {x:r*Math.cos(a), y:r*Math.sin(a)}; }     // same bearing, fixed radius
+    return { x:(aim<0?-1:1)*pick(failList,fOrd), y:0 };
+  };
+  // original roll: displaced landing, then rolls forward
+  const originalRest = (scored) => {
+    const intendedX = aim*T.LATERAL_MAX, dist = Math.hypot(scored.x,scored.y);
+    let vx, vy;
+    if(type==='F'){
+      const side = intendedX>=0?1:-1, share=Math.min(Math.abs(intendedX)/T.LATERAL_MAX,1);
+      const base = dist*(0.4+0.45*share);
+      vx = side*base; vy = (scored.y>=0?1:-1)*Math.sqrt(Math.max(0,dist*dist-vx*vx));
+    } else {
+      vx = scored.x*0.6 + intendedX*0.15; vy = scored.y;
+    }
+    return { x:vx, y:vy + T.ROLL_DIST*(0.5+0.7*power) };
+  };
+  const mid = fixedScored([4.0,3.5,3.0]), far = fixedScored([5.5,5.0,4.5]);
+  const og  = originalRest(sampledScored);
+  return [
+    { k:'Exp1 / Exp4', colour:'#ffd9a0', scored:sampledScored, rest:og },
+    { k:'Exp2',        colour:'#8fd184', scored:mid,           rest:mid },
+    { k:'Exp3',        colour:'#9fc3ff', scored:far,           rest:far }
+  ];
 }
 
 /* ===================== FIELD RENDER + CATAPULT THROW ===================== */
@@ -1047,6 +1077,7 @@ function runThrow(ctx, opts){
       const cd=landPoint.d+(finalPoint.d-landPoint.d)*ease;
       drawGhost(now);                         // debug ghost under the live ball
       drawBall3D(ctx, cx, cd, 0);             // on the ground, no arc height
+      drawCompareOverlay(ctx);                // TEST BUILD: four-experiment overlay
       if(p>=1){ phase='done'; cleanup();
         opts.onDone({landing:scoredLanding, dist:euclideanFromCenter(scoredLanding),
                      aim:resultAim, power:resultPower, holdMs:resultHoldMs, real:realLanding,
@@ -1837,6 +1868,15 @@ function makeThrowTrial({isPractice, label}){
           return { scored:real, visual:{x:real.x, y:real.y}, real };
         }
         const scored = SESSION.trialManager.generateTargetPoint(aim);
+
+        if(TV.compare){
+          // same pull, four experiments. Ordinals are 1-based and count the
+          // trial being thrown now, matching the engine's own _count().
+          const tm = SESSION.trialManager;
+          COMPARE.active = true;
+          COMPARE.rows = compareOutcomes(type, tm._count('S'), tm._count('F'),
+                                         aim, power, scored);
+        }
 
         /* ORIGINAL ROLL (restored verbatim from c33948a, 27 Aug 2026).
            The pre-2026-10 build did NOT show the ball resting on the coerced
