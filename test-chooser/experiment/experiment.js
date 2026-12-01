@@ -2444,7 +2444,14 @@ const NUM_THROWS = STRUCTURES.improvement.length; // 7
 // One full run of the task as a timeline array.
 function buildRun(){
   const tl=[];
-  if(!TV.rival && !TV.compare) tl.push(versionScreen);   // TEST BUILD: replaces the condition picker; (re)starts the session
+  if(!TV.rival && !TV.compare){
+    tl.push(versionScreen);   // TEST BUILD: replaces the condition picker; (re)starts the session
+  } else {
+    // Fixed-comparison modes have nothing to confirm, so the version screen is
+    // skipped — but it was also what called initSession(). Do it here, or the
+    // trial manager is never built and the first throw dies on a black canvas.
+    initSession(TV.tcond, false);
+  }
   tl.push(intro, fieldPreview, practiceExplainer, mechExplain1, mechExplain2, mechExplain3);
   const nPractice = DEV.quick ? 0 : BT_CONFIG.practiceThrows;
   for(let i=0;i<nPractice;i++) tl.push(makeThrowTrial({isPractice:true}));
