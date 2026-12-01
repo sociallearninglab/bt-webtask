@@ -178,6 +178,9 @@ const TEST_PRESETS = {
      pull would have ended up under each experiment, so the mechanics can be
      compared directly instead of from memory. Runs stochastic, the only
      condition all four builds share. */
+  exp1v2:  { label:'Exp1 vs Exp2 (two balls)', blurb:'One pull, two balls: the original alongside the pilot. Shows the sampling and roll change together.',
+          targets:'sampled',   roll:'original', ball:'shaded', udist:'rest', rival:true,
+          conds:['stochastic'] },
   compare: { label:'Compare all four (overlay)', blurb:'One throw, four outcomes drawn at once. Not a past build - a comparison tool.',
           targets:'sampled',   roll:'original', ball:'shaded', udist:'rest', compare:true,
           conds:['stochastic'] }
@@ -218,7 +221,7 @@ const TV = (function(){
   const drawn = P.conds[Math.floor(Math.random()*P.conds.length)];
   return { preset:exp, label:P.label, targets:P.targets, roll:P.roll,
            ball:P.ball, udist:P.udist, tcond:drawn, conds:P.conds,
-           compare: !!P.compare };
+           compare: !!P.compare, rival: !!P.rival };
 })();
 
 function testSummary(){
@@ -537,30 +540,69 @@ function ballGradient(ctx, x, y, r){
    compare preset, and only once the throw has been resolved. */
 function drawCompareOverlay(ctx){
   if(!TV.compare || !COMPARE.active || !COMPARE.rows.length) return;
+  const pt = (w) => { const g=_l2g_clamped(w); return project(g.x,g.d); };
+
   COMPARE.rows.forEach(function(row){
-    var g = _l2g_clamped(row.rest), p = project(g.x, g.d);
-    var r = Math.max(5, 20*p.scale);
+    const sc = pt(row.scored), td = pt(row.touchdown), rs = pt(row.rest);
     ctx.save();
-    ctx.globalAlpha = 0.9;
-    ctx.beginPath(); ctx.ellipse(p.sx, p.sy, r, r*0.45, 0, 0, 2*Math.PI);
-    ctx.strokeStyle = row.colour; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.strokeStyle = row.colour; ctx.fillStyle = row.colour;
+
+    // the roll: touchdown -> resting place, arrowhead at the end
+    ctx.globalAlpha = 0.75; ctx.lineWidth = 2; ctx.setLineDash([5,4]);
+    ctx.beginPath(); ctx.moveTo(td.sx, td.sy); ctx.lineTo(rs.sx, rs.sy); ctx.stroke();
+    ctx.setLineDash([]);
+    const ang = Math.atan2(rs.sy-td.sy, rs.sx-td.sx);
+    ctx.beginPath();
+    ctx.moveTo(rs.sx, rs.sy);
+    ctx.lineTo(rs.sx-8*Math.cos(ang-0.4), rs.sy-8*Math.sin(ang-0.4));
+    ctx.lineTo(rs.sx-8*Math.cos(ang+0.4), rs.sy-8*Math.sin(ang+0.4));
+    ctx.closePath(); ctx.fill();
+
+    // touchdown: small hollow dot
+    ctx.globalAlpha = 0.85; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(td.sx, td.sy, 4, 0, 2*Math.PI); ctx.stroke();
+
+    // the LOGGED target, when it is not where the ball ends up (Exp1/Exp4)
+    const apart = Math.hypot(row.scored.x-row.rest.x, row.scored.y-row.rest.y);
+    if(apart > 0.05){
+      ctx.globalAlpha = 0.9; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sc.sx-5, sc.sy-5); ctx.lineTo(sc.sx+5, sc.sy+5);
+      ctx.moveTo(sc.sx+5, sc.sy-5); ctx.lineTo(sc.sx-5, sc.sy+5);
+      ctx.stroke();
+    }
+
+    // resting place: filled ring + label
+    ctx.globalAlpha = 1; ctx.lineWidth = 2.5;
+    const r = Math.max(5, 18*rs.scale);
+    ctx.beginPath(); ctx.ellipse(rs.sx, rs.sy, r, r*0.45, 0, 0, 2*Math.PI); ctx.stroke();
     ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
-    ctx.textAlign = 'center'; ctx.fillStyle = row.colour;
-    ctx.fillText(row.k, p.sx, p.sy - r*0.9 - 4);
+    ctx.textAlign = 'center';
+    ctx.fillText(row.k, rs.sx, rs.sy - r*0.9 - 5);
     ctx.restore();
   });
+
+  // table
   ctx.save();
-  ctx.font = '600 13px ui-monospace, Menlo, Consolas, monospace';
+  ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
   ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(10, 10, 320, 26 + 20*COMPARE.rows.length);
+  const H = 44 + 18*COMPARE.rows.length;
+  ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(10, 10, 384, H);
   ctx.fillStyle = '#eaf6ff';
-  ctx.fillText('same pull, four experiments', 18, 29);
+  ctx.fillText('same pull, four experiments', 18, 28);
+  ctx.fillStyle = '#9fc39a';
+  ctx.fillText('              target  touch   rest   roll', 18, 44);
+  const pad = (t,n) => { t=String(t); while(t.length<n) t=' '+t; return t; };
   COMPARE.rows.forEach(function(row, i){
     ctx.fillStyle = row.colour;
-    var lbl = row.k; while(lbl.length < 13) lbl += ' ';
-    ctx.fillText(lbl + ' rests ' + Math.hypot(row.rest.x, row.rest.y).toFixed(2) +
-                 ' from centre', 18, 50 + 20*i);
+    ctx.fillText(row.k.padEnd(13) +
+      pad(Math.hypot(row.scored.x,row.scored.y).toFixed(2),6) +
+      pad(Math.hypot(row.touchdown.x,row.touchdown.y).toFixed(2),7) +
+      pad(Math.hypot(row.rest.x,row.rest.y).toFixed(2),7) +
+      pad(row.roll.toFixed(1),7), 18, 62 + 18*i);
   });
+  ctx.fillStyle = '#9fc39a';
+  ctx.fillText('x = logged target   o = touchdown   ring = where it stops', 18, 62 + 18*COMPARE.rows.length);
   ctx.restore();
 }
 
@@ -575,17 +617,28 @@ function drawCompareOverlay(ctx){
    displaced landing plus the forward roll. */
 const COMPARE = { active:false, rows:[] };
 
+/* RIVAL: the Exp2 ball, flown alongside the Exp1 ball from the same release.
+   Its path is settled at release exactly as the live ball's is, so the two are
+   directly comparable: same pull, same flight time, different target, and a
+   different roll. */
+const RIVAL = { active:false, land:null, rest:null, apex:0, rollMs:0, scored:null };
+
 function compareOutcomes(type, sOrd, fOrd, aim, power, sampledScored){
   const T = THROW_TUNING;
   const fixedS = [1.05,0.75,0.45,0.15];
   const pick = (arr,i) => arr[Math.min(i,arr.length)-1];
+
+  // the fixed-target builds keep the sampled bearing but replace the radius,
+  // so the two paradigms are compared on the same throw rather than on two
+  // unrelated directions.
   const fixedScored = (failList) => {
     if(type==='S'){ const r=pick(fixedS,sOrd), a=Math.atan2(sampledScored.y, sampledScored.x);
-                    return {x:r*Math.cos(a), y:r*Math.sin(a)}; }     // same bearing, fixed radius
+                    return {x:r*Math.cos(a), y:r*Math.sin(a)}; }
     return { x:(aim<0?-1:1)*pick(failList,fOrd), y:0 };
   };
-  // original roll: displaced landing, then rolls forward
-  const originalRest = (scored) => {
+
+  // ORIGINAL roll (Exp1 / Exp4): a displaced touchdown, then forward past it.
+  const originalPath = (scored) => {
     const intendedX = aim*T.LATERAL_MAX, dist = Math.hypot(scored.x,scored.y);
     let vx, vy;
     if(type==='F'){
@@ -595,14 +648,27 @@ function compareOutcomes(type, sOrd, fOrd, aim, power, sampledScored){
     } else {
       vx = scored.x*0.6 + intendedX*0.15; vy = scored.y;
     }
-    return { x:vx, y:vy + T.ROLL_DIST*(0.5+0.7*power) };
+    const roll = T.ROLL_DIST*(0.5+0.7*power);
+    return { touchdown:{x:vx,y:vy}, rest:{x:vx,y:vy+roll}, roll:roll, rollMs:T.ROLL_MS };
   };
+
+  // VR roll (Exp2 / Exp3): touches down LANDING_OFFSET short of the target
+  // along the throw line, then rolls onto it and stops.
+  const vrPath = (scored) => {
+    const gx = scored.x, gd = RING_D + scored.y;
+    const dx = gx - 0, dd = gd - THROWER_D, len = Math.hypot(dx,dd) || 1;
+    const off = Math.max(0, Math.min(LANDING_OFFSET, len-0.5));
+    const tx = gx - (dx/len)*off, td = gd - (dd/len)*off;
+    const rollMs = Math.round(T.ROLL_MS*Math.max(0.6, Math.min(2.6, off/T.ROLL_DIST)));
+    return { touchdown:{x:tx, y:td-RING_D}, rest:{x:scored.x,y:scored.y}, roll:off, rollMs:rollMs };
+  };
+
   const mid = fixedScored([4.0,3.5,3.0]), far = fixedScored([5.5,5.0,4.5]);
-  const og  = originalRest(sampledScored);
+  const a = originalPath(sampledScored), b = vrPath(mid), c = vrPath(far);
   return [
-    { k:'Exp1 / Exp4', colour:'#ffd9a0', scored:sampledScored, rest:og },
-    { k:'Exp2',        colour:'#8fd184', scored:mid,           rest:mid },
-    { k:'Exp3',        colour:'#9fc3ff', scored:far,           rest:far }
+    { k:'Exp1 / Exp4', colour:'#ffd9a0', scored:sampledScored, touchdown:a.touchdown, rest:a.rest, roll:a.roll, rollMs:a.rollMs },
+    { k:'Exp2',        colour:'#8fd184', scored:mid,           touchdown:b.touchdown, rest:b.rest, roll:b.roll, rollMs:b.rollMs },
+    { k:'Exp3',        colour:'#9fc3ff', scored:far,           touchdown:c.touchdown, rest:c.rest, roll:c.roll, rollMs:c.rollMs }
   ];
 }
 
@@ -1078,7 +1144,8 @@ function runThrow(ctx, opts){
       drawGhost(now);                         // debug ghost under the live ball
       drawBall3D(ctx, cx, cd, 0);             // on the ground, no arc height
       drawCompareOverlay(ctx);                // TEST BUILD: four-experiment overlay
-      if(p>=1){ phase='done'; cleanup();
+      drawRival(ctx, now);                    // TEST BUILD: the Exp2 ball
+      if(p>=1 && labelBalls(ctx) && rivalDone(now)){ phase='done'; cleanup();
         opts.onDone({landing:scoredLanding, dist:euclideanFromCenter(scoredLanding),
                      aim:resultAim, power:resultPower, holdMs:resultHoldMs, real:realLanding,
                      landingPoint:(landingReport||visualLanding), finalPoint:finalWorld});
@@ -1171,6 +1238,109 @@ function runThrow(ctx, opts){
     ctx.fillText('+x right   +y past ring centre', RX + 10, 90);
     ctx.restore();
   }
+
+  function rivalPos(now){
+
+    if(!RIVAL.active) return null;
+
+    const t = now - flyStart, T = THROW_TUNING;
+
+    if(t < T.FLIGHT_MS){
+
+      const q=t/T.FLIGHT_MS, travel=1-Math.pow(1-q,1.7);
+
+      return { x:flightStart.x+(RIVAL.land.x-flightStart.x)*travel,
+
+               d:flightStart.d+(RIVAL.land.d-flightStart.d)*travel,
+
+               h:RIVAL.apex*(4*q*(1-q)) };
+
+    }
+
+    const q=Math.min((t-T.FLIGHT_MS)/RIVAL.rollMs,1), ease=1-Math.pow(1-q,2);
+
+    return { x:RIVAL.land.x+(RIVAL.rest.x-RIVAL.land.x)*ease,
+
+             d:RIVAL.land.d+(RIVAL.rest.d-RIVAL.land.d)*ease, h:0 };
+
+  }
+
+  function rivalDone(now){
+
+    if(!RIVAL.active) return true;
+
+    return (now - flyStart) >= THROW_TUNING.FLIGHT_MS + RIVAL.rollMs;
+
+  }
+
+  function drawRival(ctx, now){
+
+    const q = rivalPos(now); if(!q) return;
+
+    const pr = project(q.x, q.d), r = Math.max(4, 26*pr.scale);
+
+    let sy = pr.sy - r*0.4 - q.h*pr.scale*140;
+
+    if(releaseScreen && (now-flyStart) < THROW_TUNING.FLIGHT_MS*0.18){
+
+      const b=((now-flyStart)/THROW_TUNING.FLIGHT_MS)/0.18;
+
+      sy = releaseScreen.y + (sy-releaseScreen.y)*b;
+
+    }
+
+    ctx.save();
+
+    ctx.beginPath(); ctx.arc(pr.sx, sy, r, 0, 2*Math.PI);
+
+    const g=ctx.createRadialGradient(pr.sx-r*0.27, sy-r*0.27, r*0.13, pr.sx, sy, r);
+
+    g.addColorStop(0,'#9fd8ff'); g.addColorStop(1,'#2a6ea8');
+
+    ctx.fillStyle=g; ctx.fill();
+
+    ctx.strokeStyle='#1d4e78'; ctx.lineWidth=2; ctx.stroke();
+
+    ctx.restore();
+
+  }
+
+  function labelBalls(ctx){
+
+    if(!RIVAL.active) return true;
+
+    const a = project(finalPoint.x, finalPoint.d), b = project(RIVAL.rest.x, RIVAL.rest.d);
+
+    ctx.save();
+
+    ctx.font='600 13px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign='center';
+
+    ctx.fillStyle='#ffd9a0'; ctx.fillText('Exp1', a.sx, a.sy-22);
+
+    ctx.fillStyle='#9fd8ff'; ctx.fillText('Exp2', b.sx, b.sy-22);
+
+    ctx.textAlign='left';
+
+    ctx.fillStyle='rgba(0,0,0,0.62)'; ctx.fillRect(10,10,348,66);
+
+    ctx.fillStyle='#ffd9a0';
+
+    ctx.fillText('Exp1  sampled, rolls PAST  -> rests '+Math.hypot(finalWorld.x,finalWorld.y).toFixed(2), 18, 32);
+
+    ctx.fillStyle='#9fd8ff';
+
+    ctx.fillText('Exp2  fixed, rolls ONTO it -> rests '+Math.hypot(RIVAL.scored.x,RIVAL.scored.y).toFixed(2), 18, 52);
+
+    ctx.fillStyle='#9fc39a';
+
+    ctx.fillText('same pull, same flight time', 18, 70);
+
+    ctx.restore();
+
+    return true;
+
+  }
+
 
   // draw the ball at an explicit screen position (used during flight, with the
   // launch blend) — same look as drawBall3D but without re-projecting.
@@ -1869,6 +2039,39 @@ function makeThrowTrial({isPractice, label}){
         }
         const scored = SESSION.trialManager.generateTargetPoint(aim);
 
+        if(TV.rival){
+
+          // Exp2's target: the sampled bearing, the fixed radius.
+
+          const fixedS=[1.05,0.75,0.45,0.15], fixedF=[4.0,3.5,3.0];
+
+          const tmr=SESSION.trialManager, pickr=(a,i)=>a[Math.min(i,a.length)-1];
+
+          let rs;
+
+          if(type==='S'){ const rr=pickr(fixedS,tmr._count('S')), an=Math.atan2(scored.y,scored.x);
+
+                          rs={x:rr*Math.cos(an), y:rr*Math.sin(an)}; }
+
+          else          { rs={x:(aim<0?-1:1)*pickr(fixedF,tmr._count('F')), y:0}; }
+
+          const gg=_l2g_clamped(rs);
+
+          const dxr=gg.x-0, ddr=gg.d-THROWER_D, lenr=Math.hypot(dxr,ddr)||1;
+
+          const offr=Math.max(0, Math.min(LANDING_OFFSET, lenr-0.5));
+
+          RIVAL.active=true; RIVAL.scored=rs;
+
+          RIVAL.land={ x:gg.x-(dxr/lenr)*offr, d:Math.max(THROWER_D+0.3, gg.d-(ddr/lenr)*offr) };
+
+          RIVAL.rest=gg; RIVAL.apex=1.1+power*1.6;
+
+          RIVAL.rollMs=Math.round(THROW_TUNING.ROLL_MS*Math.max(0.6,Math.min(2.6,offr/THROW_TUNING.ROLL_DIST)));
+
+        }
+
+
         if(TV.compare){
           // same pull, four experiments. Ordinals are 1-based and count the
           // trial being thrown now, matching the engine's own _count().
@@ -1989,6 +2192,26 @@ function makeThrowTrial({isPractice, label}){
             fail_side: failSide
           };
           if(!isPractice && type) SESSION.trialManager.advanceTrial();
+          if(TV.compare || TV.rival){
+            // Compare mode: hold the frame so the overlay can actually be read,
+            // and wait for a click before moving on. The 500 ms auto-advance
+            // below is fine for a real run but gives no time to compare four
+            // outcomes against each other.
+            const _sub = document.getElementById('bt-sub');
+            if(_sub) _sub.textContent =
+              (TV.rival ? 'Exp1 (orange) vs Exp2 (blue) from one pull — click anywhere to throw again.'
+                        : 'Four outcomes from this one pull — click anywhere for the next throw.');
+            const _go = function(){
+              document.removeEventListener('click', _go);
+              document.removeEventListener('keydown', _go);
+              jsPsych.finishTrial(rec);
+            };
+            setTimeout(function(){
+              document.addEventListener('click', _go);
+              document.addEventListener('keydown', _go);
+            }, 250);           // ignore the click that released the ball
+            return;
+          }
           setTimeout(()=>jsPsych.finishTrial(rec),500);
         }
       });
